@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Overlay Running Text Musholla Qiyamul Iman</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: Arial, Helvetica, sans-serif; pointer-events: none; }
+
+  /* Bar ringan: warna solid, tanpa bayangan/blur/transparansi bertingkat */
+  .ticker {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    height: clamp(34px, 6vh, 60px);
+    display: flex; align-items: stretch; overflow: hidden;
+    background: #033623; border-top: 2px solid #23bd77;
+    contain: layout paint;
+  }
+  .ticker.atas { top: 0; bottom: auto; }
+  .logo { flex: 0 0 auto; display: none; height: 100%; width: auto; padding: 3px; }
+  .label {
+    flex: 0 0 auto; display: flex; align-items: center; padding: 0 14px;
+    background: #23a96d; color: #fff; font-weight: 900; letter-spacing: .04em;
+    font-size: clamp(12px, 2.4vh, 22px); white-space: nowrap;
+  }
+  .track { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .message {
+    position: absolute; left: 0; top: 50%; margin-top: -.7em;
+    white-space: nowrap; color: #ffdf00; font-weight: 700;
+    font-size: clamp(14px, 2.8vh, 28px); line-height: 1.4;
+    transform: translate3d(0, 0, 0); will-change: transform;
+  }
+  .message.jalan { animation: geser var(--durasi) linear infinite; }
+  @keyframes geser {
+    from { transform: translate3d(var(--dari), 0, 0); }
+    to   { transform: translate3d(var(--ke), 0, 0); }
+  }
+</style>
+</head>
+<body>
+<div class="ticker" id="ticker">
+  <img class="logo" id="logo" alt="">
+  <div class="label">INFO MUSHOLLA</div>
+  <div class="track" id="track"><div class="message" id="msg">Memuat informasi Musholla...</div></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= PENGATURAN ================= */
+  // 1) WAJIB: tempel URL Web App Apps Script (yang berakhiran /exec), TANPA tambahan ?view=
+  var URL_WEB_APP = 'TEMPEL_URL_WEB_APP_MUSHOLLA_DI_SINI';
+
+  // 2) Kecepatan geser (piksel per detik). Makin kecil = makin lambat. 60-80 nyaman dibaca.
+  var KECEPATAN = 70;
+
+  // 3) Seberapa sering cek perubahan teks di spreadsheet (detik). 60 = hemat baterai & data.
+  var CEK_SETIAP_DETIK = 60;
+
+  // 4) Posisi bar: 'bawah' atau 'atas'
+  var POSISI = 'bawah';
+
+  // 5) Logo di kiri bar (opsional). Kosongkan '' jika tidak dipakai. Pakai gambar kecil (PNG, maks ~100 KB).
+  var LOGO_URL = 'logo.png';
+  /* ============================================== */
+
+  var ticker = document.getElementById('ticker');
+  var track = document.getElementById('track');
+  var msg = document.getElementById('msg');
+  var logo = document.getElementById('logo');
+  var teksSekarang = '';
+  var teksMenunggu = '';
+
+  if (POSISI === 'atas') ticker.classList.add('atas');
+  if (LOGO_URL) { logo.src = LOGO_URL; logo.style.display = 'block'; }
+
+  function mulaiGeser() {
+    var lebarTrack = track.clientWidth;
+    var lebarTeks = msg.scrollWidth;
+    var jarak = lebarTrack + lebarTeks;
+    var durasi = Math.max(15, jarak / KECEPATAN);
+    msg.style.setProperty('--dari', lebarTrack + 'px');
+    msg.style.setProperty('--ke', (-lebarTeks) + 'px');
+    msg.style.setProperty('--durasi', durasi.toFixed(1) + 's');
+    msg.classList.remove('jalan');
+    void msg.offsetWidth;
+    msg.classList.add('jalan');
+  }
+
+  function terapkan(teks) {
+    teksSekarang = teks;
+    teksMenunggu = '';
+    msg.textContent = teks;
+    mulaiGeser();
+  }
+
+  // Teks baru baru diganti saat putaran selesai, agar tidak melompat di tengah layar
+  msg.addEventListener('animationiteration', function () {
+    if (teksMenunggu && teksMenunggu !== teksSekarang) terapkan(teksMenunggu);
+  });
+
+  var lebarTerakhir = 0;
+  window.addEventListener('resize', function () {
+    if (track.clientWidth === lebarTerakhir) return;
+    lebarTerakhir = track.clientWidth;
+    if (teksSekarang) mulaiGeser();
+  });
+
+  function ambil() {
+    var pengendali = (window.AbortController) ? new AbortController() : null;
+    var batas = setTimeout(function () { if (pengendali) pengendali.abort(); }, 10000);
+    fetch(URL_WEB_APP + '?view=text&t=' + Date.now(), pengendali ? { signal: pengendali.signal } : {})
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        clearTimeout(batas);
+        var teks = String((data && data.text) || '').trim();
+        if (!teks || teks === teksSekarang) return;
+        if (!teksSekarang) terapkan(teks);   // pertama kali: langsung tampil
+        else teksMenunggu = teks;            // selanjutnya: tunggu putaran selesai
+      })
+      .catch(function () { clearTimeout(batas); /* gagal: tetap pakai teks lama */ })
+      .then(jadwalkan);
+  }
+
+  function jadwalkan() {
+    setTimeout(function () {
+      if (document.hidden) jadwalkan(); else ambil();
+    }, CEK_SETIAP_DETIK * 1000);
+  }
+
+  ambil();
+})();
+</script>
+</body>
+</html>
