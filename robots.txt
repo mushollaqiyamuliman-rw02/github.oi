@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://musholla-qiyamul-iman.github.io/sitemap.xml
+Sitemap: https://mushollaqiyamuliman.github.io/sitemap.xml
